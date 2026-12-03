@@ -1,36 +1,63 @@
-// Local preview server for Apex Coast GP: serves game/ on http://localhost:8080
-// with correct module MIME types. Node standard library only:  node serve.ts
+// serve.ts — a tiny static server for game/ so the entry can be played and
+// screenshotted locally: `node serve.ts` then open http://localhost:8080.
+// Standard library only; refuses paths outside game/.
 
+import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(fileURLToPath(new URL('.', import.meta.url)), 'game');
-const port = 8080;
+const root = resolve(fileURLToPath(new URL('./game', import.meta.url)));
+const args = process.argv.slice(2);
+const portArg = args.indexOf('--port');
+const parsed = portArg === -1 ? 8080 : Number(args[portArg + 1]);
+const port = Number.isInteger(parsed) && parsed > 0 && parsed < 65536 ? parsed : 8080;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
-  '.json': 'application/json',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
-const server = createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', `http://localhost:${port}`);
-  const rel = normalize(url.pathname === '/' ? '/index.html' : url.pathname).replace(/^(\.\.[/\\])+/, '');
+createServer((request, response) => {
+  if (request.method === 'HEAD') { response.writeHead(200).end(); return; }
+  const url = new URL(request.url ?? '/', 'http://localhost');
+  let pathname: string;
   try {
-    const body = await readFile(join(root, rel));
-    res.writeHead(200, { 'content-type': MIME[extname(rel)] ?? 'application/octet-stream' });
-    res.end(body);
+    pathname = decodeURIComponent(url.pathname);
   } catch {
-    res.writeHead(404, { 'content-type': 'text/plain' });
-    res.end('not found');
+    response.writeHead(400).end('bad request');
+    return;
   }
-});
-
-server.listen(port, () => {
-  console.log(`Apex Coast GP at http://localhost:${port} — arrows drive, Shift drifts, Space boosts`);
+  if (pathname.endsWith('/')) pathname += 'index.html';
+  const file = resolve(join(root, normalize(pathname)));
+  if (file !== root && !file.startsWith(root + sep)) {
+    response.writeHead(403).end('forbidden');
+    return;
+  }
+  let size: number;
+  try {
+    const stats = statSync(file);
+    if (!stats.isFile()) throw new Error('not a file');
+    size = stats.size;
+  } catch {
+    response.writeHead(404).end('not found');
+    return;
+  }
+  response.writeHead(200, {
+    'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'content-length': size,
+    'cache-control': 'no-store',
+  });
+  createReadStream(file).pipe(response);
+}).listen(port, '127.0.0.1', () => {
+  console.log(`Sunspire Circuit GP is on http://localhost:${port}`);
 });

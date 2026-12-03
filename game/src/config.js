@@ -1,140 +1,120 @@
-// Apex Coast GP — game configuration: tracks, cars, opponents and tuning constants.
-// Every number the race simulation and renderer share lives here so balance changes
-// touch one file. Track sections are [segmentCount, curve, hill] triples; curve is
-// signed (negative = left), hill is the total rise over the section in world units.
-
-export const SEGMENT_LENGTH = 200;
-export const RUMBLE_LENGTH = 3;
-export const ROAD_WIDTH = 2100;
-export const CAMERA_HEIGHT = 1150;
-export const CAMERA_DEPTH = 0.84;
-export const DRAW_DISTANCE = 190;
-export const FOG_DENSITY = 5;
-export const MAX_SPEED = 12600;
-export const CENTRIFUGAL = 0.31;
-export const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
-export const CHECKPOINTS_PER_LAP = 4;
-
-export const TRACKS = [
-  {
-    id: 1, name: 'Harbor Loop', laps: 3, grip: 1.0, traffic: 0.92,
-    tagline: 'Seaside sweepers and a lighthouse hairpin',
-    sky: ['#7ec8f7', '#dff4ff'], sun: '#fff3b0', far: '#5b8fb9', near: '#3e6f92',
-    groundA: '#58b368', groundB: '#4da65c', roadA: '#5a5f6a', roadB: '#545963',
-    rumbleA: '#e8e8e8', rumbleB: '#d64545', lane: '#f5f5f5', fog: '#cfe9f7',
-    scenery: 'palm', night: false,
-    sections: [
-      [30, 0, 0], [28, 1.2, 6], [26, -1.6, 10], [30, 0, -6], [24, 2.4, 14],
-      [26, -2.2, -8], [30, 0.8, 4], [22, -3.4, 18], [28, 0, -14], [26, 1.8, 8],
-      [24, -1.2, -4], [30, 0, 0],
-    ],
-  },
-  {
-    id: 2, name: 'Pine Ridge', laps: 3, grip: 0.96, traffic: 0.96,
-    tagline: 'Climbing switchbacks through the pines',
-    sky: ['#8fd0ff', '#eaf7ff'], sun: '#fff7c4', far: '#6f9e7a', near: '#49785a',
-    groundA: '#4f9e57', groundB: '#478f4f', roadA: '#565b63', roadB: '#50555e',
-    rumbleA: '#f2f2f2', rumbleB: '#c94040', lane: '#f7f7f7', fog: '#d9efdc',
-    scenery: 'pine', night: false,
-    sections: [
-      [26, 0, 10], [24, -2.0, 22], [22, 2.6, 18], [26, 0, -10], [20, -3.2, 26],
-      [24, 1.6, -16], [28, -1.0, 8], [22, 3.4, 20], [26, 0, -22], [24, -2.4, -6],
-      [26, 1.2, 12], [28, 0, -8],
-    ],
-  },
-  {
-    id: 3, name: 'Desert Switchback', laps: 4, grip: 0.9, traffic: 1.0,
-    tagline: 'Brake early or eat the dunes',
-    sky: ['#ffb36b', '#ffe8c9'], sun: '#ffdf8a', far: '#c97e4e', near: '#a86238',
-    groundA: '#e0aa63', groundB: '#d69e55', roadA: '#6b6259', roadB: '#645b52',
-    rumbleA: '#f4ead8', rumbleB: '#b8483a', lane: '#f8f2e2', fog: '#f3d9ae',
-    scenery: 'cactus', night: false,
-    sections: [
-      [24, 0, 0], [20, 3.0, 8], [20, -3.4, -4], [24, 0, 6], [18, 4.2, 12],
-      [22, -2.6, -10], [20, 3.6, 4], [24, 0, -6], [18, -4.4, 14], [22, 2.2, -8],
-      [24, -1.4, 6], [26, 0, 0],
-    ],
-  },
-  {
-    id: 4, name: 'Neon Bay Night', laps: 3, grip: 0.98, traffic: 1.02,
-    tagline: 'Floodlit corners over black water',
-    sky: ['#101a3a', '#2b3a6e'], sun: '#e8ecff', far: '#1d2a52', near: '#141f3d',
-    groundA: '#1f3a34', groundB: '#1b332e', roadA: '#3c414d', roadB: '#363b46',
-    rumbleA: '#dfe6ff', rumbleB: '#ff4d6d', lane: '#eaf0ff', fog: '#24315e',
-    scenery: 'lamp', night: true,
-    sections: [
-      [28, 0, 4], [24, -1.8, 10], [26, 2.2, -6], [24, 0, 12], [22, -3.0, -10],
-      [26, 1.4, 6], [24, 3.2, 14], [28, 0, -12], [22, -2.0, 8], [26, 1.0, -4],
-      [24, -1.6, 10], [28, 0, -6],
-    ],
-  },
-  {
-    id: 5, name: 'Frost Pass', laps: 4, grip: 0.78, traffic: 1.04,
-    tagline: 'Ice on the apexes, grip is a rumor',
-    sky: ['#bfe3ff', '#f4fbff'], sun: '#ffffff', far: '#9db8cc', near: '#7693ab',
-    groundA: '#eef6fb', groundB: '#e2eef6', roadA: '#7d8794', roadB: '#75808e',
-    rumbleA: '#ffffff', rumbleB: '#3a7bd5', lane: '#ffffff', fog: '#e6f2fa',
-    scenery: 'snowpine', night: false,
-    sections: [
-      [26, 0, 12], [22, 2.4, 20], [20, -3.0, -8], [26, 0, -14], [20, 3.8, 16],
-      [24, -2.2, -18], [22, 1.8, 10], [26, 0, -6], [20, -3.6, 22], [24, 2.6, -12],
-      [26, -1.2, 6], [28, 0, -10],
-    ],
-  },
-  {
-    id: 6, name: 'Volcano Crown', laps: 5, grip: 0.94, traffic: 1.08,
-    tagline: 'Five laps around a smoking crater',
-    sky: ['#5a2b3a', '#c96a4a'], sun: '#ffb36b', far: '#6e3b33', near: '#4c2822',
-    groundA: '#5c4a42', groundB: '#52423b', roadA: '#4c4644', roadB: '#463f3d',
-    rumbleA: '#e8d8c8', rumbleB: '#e05252', lane: '#f0e2cc', fog: '#8a5548',
-    scenery: 'rock', night: false,
-    sections: [
-      [24, 0, 16], [20, -3.2, 24], [20, 3.6, -12], [24, 0, -18], [18, -4.4, 28],
-      [22, 2.8, -20], [20, -2.4, 14], [24, 0, -8], [18, 4.6, 24], [22, -3.0, -16],
-      [24, 1.6, 10], [26, 0, -12],
-    ],
-  },
-];
-
-export const CARS = [
-  {
-    id: 0, name: 'Sparrow GT', top: 1.0, accel: 1.0, grip: 1.0, unlockTrack: 0,
-    color: '#e8452c', accent: '#ffd23f', blurb: 'Balanced club racer',
-  },
-  {
-    id: 1, name: 'Kestrel R', top: 1.07, accel: 0.94, grip: 0.9, unlockTrack: 2,
-    color: '#2c7de8', accent: '#e8f4ff', blurb: 'Fast, loose, brave',
-  },
-  {
-    id: 2, name: 'Bison GT', top: 0.95, accel: 1.12, grip: 1.06, unlockTrack: 4,
-    color: '#7a4de8', accent: '#ffd23f', blurb: 'Punches out of corners',
-  },
-];
-
-export const OPPONENTS = [
-  { name: 'Mara Voss', color: '#f2b134', accent: '#333333', skill: 0.985, shape: 'wing' },
-  { name: 'Kenji Sato', color: '#2ec4b6', accent: '#ffffff', skill: 0.972, shape: 'low' },
-  { name: 'Ilya Petrov', color: '#e8e8e8', accent: '#c94040', skill: 0.964, shape: 'tall' },
-  { name: 'Sofia Reyes', color: '#ff6b9d', accent: '#2b2b2b', skill: 0.956, shape: 'wing' },
-  { name: 'Tom Okafor', color: '#4caf50', accent: '#ffd23f', skill: 0.948, shape: 'low' },
-  { name: 'Lena Fischer', color: '#ff8c42', accent: '#1d3557', skill: 0.94, shape: 'tall' },
-  { name: 'Ravi Menon', color: '#8e6bc8', accent: '#f1fa8c', skill: 0.932, shape: 'wing' },
-];
+// config.js — all game data in one place: the six tracks, the three cars,
+// the seven rivals and the shared tuning numbers. No logic lives here, so a
+// balance change is a data change and nothing else.
 
 export const TUNING = {
-  accelRate: 2600,
-  brakeRate: 5200,
-  decelRate: 900,
-  offroadDecel: 3400,
-  offroadLimit: 0.32,
-  steerRate: 2.1,
-  driftSteerBonus: 1.45,
-  driftChargeRate: 0.55,
-  nitroDrain: 0.42,
-  nitroBoost: 1.22,
-  scrubRate: 0.16,
-  // Rubber-banding is deliberately gentle: a clean, early-braking player
-  // still escapes, while one mistake drops them back into the pack.
-  rubberBand: 0.045,
-  collisionSlow: 0.55,
+  segmentLength: 200,      // world units per road segment
+  rumbleLength: 3,         // segments per rumble-strip colour swap
+  roadWidth: 2100,         // half-width of the road in world units
+  cameraHeight: 1050,
+  cameraDepth: 0.84,
+  drawDistance: 170,       // segments drawn ahead
+  fogDensity: 4.2,
+  centrifugal: 0.62,       // how hard corners push the car outward
+  offroadMaxRatio: 0.34,   // top speed fraction off the tarmac
+  offroadDecel: 9000,
+  driftChargeRate: 0.6,    // boost charge per second of clean drift
+  slipstreamRange: 1400,   // world units behind a rival where the tow helps
+  slipstreamAccel: 1500,
+  boostTopRatio: 1.24,     // top-speed multiplier while boosting
+  boostAccel: 5200,
+  countdownSeconds: 3.4,
 };
+
+// Each track: a name, lap count, a plain-English corner profile, a palette,
+// a scenery family, a minimap outline (normalised points, drawn as a loop)
+// and the road pieces. A piece is [enter, hold, leave, curve, hill]: the
+// road eases into the curve over `enter` segments, holds it, then eases out.
+export const TRACKS = [
+  {
+    id: 1, name: 'Verdant Vale Loop', laps: 3, difficulty: 'Gentle',
+    cornerProfile: 'Wide sweepers, one honest hairpin',
+    blurb: 'Meadow straights and forgiving bends. Learn the drift here.',
+    scenery: 'meadow',
+    palette: { skyTop: '#3d7ac8', skyBot: '#bfe3f2', sun: '#fff3b0', far: '#6fae7d', near: '#4d8a5f',
+      groundA: '#69b455', groundB: '#5da74a', road: '#5b5f66', roadAlt: '#565a61', rumbleA: '#e8e8e8', rumbleB: '#c93b3b', lane: '#f5f5f5', fog: '#bfe3f2' },
+    minimap: [[0.2,0.75],[0.12,0.45],[0.3,0.2],[0.55,0.12],[0.8,0.25],[0.88,0.5],[0.72,0.72],[0.45,0.85]],
+    pieces: [[25,25,25,0,0],[20,30,20,2,8],[25,25,25,0,-4],[15,20,15,-3,6],[30,30,30,1,0],[12,14,12,5,10],[25,25,25,0,-8],[18,24,18,-2,4],[20,20,20,0,0]],
+  },
+  {
+    id: 2, name: 'Cinder Dunes Sweep', laps: 3, difficulty: 'Flowing',
+    cornerProfile: 'Long fast arcs over rolling dunes',
+    blurb: 'Carry speed through the sweepers. Sand punishes greed.',
+    scenery: 'desert',
+    palette: { skyTop: '#e8863a', skyBot: '#ffd9a0', sun: '#fff0c0', far: '#c98a4b', near: '#a96f38',
+      groundA: '#e0aa63', groundB: '#d69e57', road: '#6b5a4e', roadAlt: '#655448', rumbleA: '#f2e3c8', rumbleB: '#b8522e', lane: '#ffe9bd', fog: '#ffd9a0' },
+    minimap: [[0.15,0.7],[0.3,0.3],[0.55,0.15],[0.85,0.3],[0.8,0.6],[0.6,0.8],[0.3,0.85]],
+    pieces: [[30,30,30,0,6],[25,40,25,3,-6],[20,20,20,0,10],[25,35,25,-4,-4],[30,30,30,1,0],[20,30,20,4,8],[25,25,25,0,-10],[18,22,18,-3,2],[20,20,20,0,0]],
+  },
+  {
+    id: 3, name: 'Harbor Lights Circuit', laps: 4, difficulty: 'Technical',
+    cornerProfile: 'Tight dockside turns, short straights',
+    blurb: 'Brake early, drift the quay hairpins, mind the lamps.',
+    scenery: 'harbor',
+    palette: { skyTop: '#2b2a5e', skyBot: '#e88ca0', sun: '#ffd9a0', far: '#3d3a6e', near: '#2e2b52',
+      groundA: '#3f4a63', groundB: '#39435a', road: '#43465a', roadAlt: '#3f4254', rumbleA: '#e8e8f0', rumbleB: '#3a6ea5', lane: '#ffe9a8', fog: '#8a7ba8' },
+    minimap: [[0.2,0.8],[0.15,0.4],[0.35,0.35],[0.4,0.15],[0.7,0.2],[0.85,0.45],[0.7,0.7],[0.45,0.6],[0.35,0.85]],
+    pieces: [[18,18,18,0,0],[10,16,10,4,2],[14,14,14,-2,0],[8,12,8,-6,4],[16,16,16,0,-2],[10,18,10,5,0],[12,12,12,-4,3],[8,10,8,6,-3],[18,18,18,0,0],[10,14,10,-3,0]],
+  },
+  {
+    id: 4, name: 'Frostpine Ridge', laps: 3, difficulty: 'Hilly',
+    cornerProfile: 'Cresting climbs, blind downhill bends',
+    blurb: 'Snow banks and pine shade. Grip is a rumour up here.',
+    scenery: 'snow',
+    palette: { skyTop: '#5b8fc9', skyBot: '#dceef7', sun: '#ffffff', far: '#8fb4cc', near: '#6e97b3',
+      groundA: '#e8f1f6', groundB: '#dbe9f2', road: '#5d6672', roadAlt: '#57606c', rumbleA: '#f4f8fb', rumbleB: '#2e7fa8', lane: '#ffffff', fog: '#dceef7' },
+    minimap: [[0.25,0.8],[0.12,0.5],[0.3,0.18],[0.55,0.3],[0.75,0.12],[0.88,0.45],[0.65,0.75],[0.4,0.65]],
+    pieces: [[22,22,22,0,18],[16,24,16,3,-14],[20,20,20,-1,10],[12,16,12,-5,-8],[24,24,24,0,16],[14,20,14,4,-16],[18,18,18,-2,6],[12,14,12,5,-6],[20,20,20,0,0]],
+  },
+  {
+    id: 5, name: 'Ember Canyon Run', laps: 4, difficulty: 'Demanding',
+    cornerProfile: 'Hairpins between canyon walls',
+    blurb: 'Rock on both sides and nowhere to hide. Drift or crawl.',
+    scenery: 'canyon',
+    palette: { skyTop: '#7a3b5e', skyBot: '#f2a65a', sun: '#ffd98a', far: '#8a4a3a', near: '#6e382c',
+      groundA: '#b06a44', groundB: '#a2603d', road: '#5e4a42', roadAlt: '#57443d', rumbleA: '#f2d8b8', rumbleB: '#8a3324', lane: '#ffd9a0', fog: '#e89a6a' },
+    minimap: [[0.18,0.75],[0.3,0.4],[0.18,0.2],[0.45,0.3],[0.6,0.12],[0.85,0.35],[0.7,0.6],[0.85,0.8],[0.5,0.85],[0.3,0.65]],
+    pieces: [[16,16,16,0,4],[8,12,8,6,0],[14,14,14,-3,6],[8,10,8,-6,-4],[18,18,18,0,8],[10,16,10,5,-6],[12,12,12,-5,2],[8,12,8,6,-2],[16,16,16,0,0],[10,12,10,-4,4]],
+  },
+  {
+    id: 6, name: 'Neon Bay Finale', laps: 5, difficulty: 'Championship',
+    cornerProfile: 'Everything: sweepers, hairpins, a bay straight',
+    blurb: 'Night race under the bay lights. The full tour in one lap.',
+    scenery: 'neon',
+    palette: { skyTop: '#10142e', skyBot: '#3a2a5e', sun: '#e8f2ff', far: '#1d2347', near: '#141a38',
+      groundA: '#232a4a', groundB: '#1f2542', road: '#3a3f5c', roadAlt: '#363b55', rumbleA: '#e8f2ff', rumbleB: '#e84a8a', lane: '#7ae8ff', fog: '#2a2a52' },
+    minimap: [[0.15,0.7],[0.25,0.3],[0.5,0.15],[0.7,0.35],[0.88,0.25],[0.85,0.65],[0.6,0.85],[0.35,0.7],[0.2,0.85]],
+    pieces: [[25,25,25,0,0],[20,30,20,3,6],[14,14,14,-4,-4],[25,35,25,1,0],[8,12,8,6,8],[20,20,20,-2,-8],[16,22,16,-5,4],[22,22,22,0,0],[12,16,12,4,-4],[18,18,18,0,2]],
+  },
+];
+
+// Three cars with genuinely different trade-offs. Physics numbers are in
+// world units per second; the 0-10 stats are what the menu shows.
+export const CARS = [
+  { id: 0, name: 'Kestrel GT', shape: 'coupe', color: '#e84a3a', accent: '#ffd9a0',
+    blurb: 'Balanced all-rounder. Forgives mistakes.',
+    topSpeed: 11800, accel: 4300, brake: 9500, grip: 1.0, driftGrip: 0.62, topKmh: 238,
+    stats: { speed: 7, accel: 7, grip: 8 } },
+  { id: 1, name: 'Bison V8', shape: 'muscle', color: '#3a6ea5', accent: '#e8e8e8',
+    blurb: 'Huge top speed, lazy steering. Brake early or visit the scenery.',
+    topSpeed: 13100, accel: 5100, brake: 8600, grip: 0.78, driftGrip: 0.5, topKmh: 264,
+    stats: { speed: 10, accel: 9, grip: 5 } },
+  { id: 2, name: 'Wisp R', shape: 'wedge', color: '#f2b83a', accent: '#2b2b3a',
+    blurb: 'Featherweight grip monster. Drifts like it was born sideways.',
+    topSpeed: 11100, accel: 4700, brake: 10200, grip: 1.22, driftGrip: 0.78, topKmh: 224,
+    stats: { speed: 6, accel: 8, grip: 10 } },
+];
+
+// Seven named rivals. skill scales their corner speed; aggression makes
+// them hold the racing line harder. Colours and shapes keep them readable.
+export const RIVALS = [
+  { name: 'Mara Voss',   skill: 0.985, aggression: 0.8, color: '#8a4ae8', shape: 'wedge' },
+  { name: 'Theo Lind',   skill: 0.955, aggression: 0.6, color: '#3ac98a', shape: 'coupe' },
+  { name: 'Jun Park',    skill: 0.97,  aggression: 0.9, color: '#e8e8e8', shape: 'wedge' },
+  { name: 'Sofia Reyes', skill: 0.94,  aggression: 0.7, color: '#e84a8a', shape: 'coupe' },
+  { name: 'Eli Novak',   skill: 0.925, aggression: 0.5, color: '#4ab8e8', shape: 'muscle' },
+  { name: 'Priya Nair',  skill: 0.95,  aggression: 0.65, color: '#f28a3a', shape: 'coupe' },
+  { name: 'Omar Haddad', skill: 0.91,  aggression: 0.55, color: '#5a6ee8', shape: 'muscle' },
+];
+
+export const FIELD_SIZE = RIVALS.length + 1; // 8 cars on the grid

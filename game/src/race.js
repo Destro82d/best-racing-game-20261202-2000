@@ -1,261 +1,257 @@
-// Race simulation: player physics (steering, braking, drift, nitro, off-track),
-// seven AI opponents with rubber-banding, laps, checkpoints and standings.
-// Rendering reads this state; nothing here touches the canvas.
+// race.js — the whole race simulation as pure logic: player physics, AI
+// rivals with rubber-banding, laps, checkpoints, drift-boost, collisions
+// and standings. No DOM, no canvas: Node can run it headless, which is how
+// the balance tests drive it.
 
-import { SEGMENT_LENGTH, MAX_SPEED, CENTRIFUGAL, PLAYER_Z, TUNING, CHECKPOINTS_PER_LAP } from './config.js';
-import { findSegment, cornerLimit } from './track.js';
+import { TUNING, TRACKS, CARS, RIVALS } from './config.js';
+import { buildTrack } from './track.js';
+
+const SEG = TUNING.segmentLength;
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-
-export function createRace(track, built, car, opponents, seed = 1) {
-  let s = seed >>> 0;
-  const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  const racers = opponents.map((opp, i) => ({
-    name: opp.name, color: opp.color, accent: opp.accent, shape: opp.shape,
-    skill: opp.skill * track.traffic,
-    z: (i + 1) * SEGMENT_LENGTH * 3 + Math.floor(rand() * SEGMENT_LENGTH),
-    offset: (i % 2 === 0 ? -0.55 : 0.55) + (rand() - 0.5) * 0.3,
-    speed: 0, lap: 1, finished: false, finishTime: 0, wobble: rand() * 10,
-  }));
-  return {
-    track, built, car, seed,
-    phase: 'countdown',
-    countdown: 3.999,
-    time: 0,
-    player: {
-      z: 0, x: 0, speed: 0, lap: 1, checkpoint: 0,
-      nitro: 0.35, drifting: false, driftCharge: 0, boosting: 0,
-      offroad: false, scrubbing: false, finished: false, finishTime: 0,
-      lapStart: 0, bestLap: 0, lastLap: 0, bump: 0, scrape: 0,
-    },
-    racers,
-    position: 8,
-    message: '',
-    messageTime: 0,
-    particles: [],
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 
-function totalDistance(race, lap, z) {
-  return (lap - 1) * race.built.length + z;
+export function createRace(trackIndex, carIndex, seed = 1) {
+  const def = TRACKS[trackIndex];
+  const car = CARS[carIndex];
+  const track = buildTrack(def, trackIndex);
+  const rand = mulberry32(seed * 7919 + trackIndex * 131 + carIndex * 17);
+  const totalDistance = track.trackLength * def.laps;
+
+  // Grid: player starts 5th, rivals staggered ahead and behind.
+  const gridSlots = [-2600, -1900, -1200, -600, 0, 700, 1400, 2100];
+  const rivals = RIVALS.map((r, i) => ({
+    name: r.name, skill: r.skill, aggression: r.aggression, color: r.color, shape: r.shape,
+    progress: gridSlots[i < 4 ? i : i + 1], x: (i % 2 === 0 ? -0.45 : 0.45),
+    speed: 0, lap: 1, finished: false, finishTime: 0,
+    wobble: rand() * Math.PI * 2, laneBias: (rand() - 0.5) * 0.5,
+  }));
+
+  return {
+    trackIndex, carIndex, def, car, track, totalDistance,
+    phase: 'countdown', // countdown -> race -> finished
+    time: 0, countdown: TUNING.countdownSeconds,
+    player: {
+      name: 'You', progress: gridSlots[4], x: 0, speed: 0, lap: 1, checkpoint: 1,
+      drifting: false, driftDir: 0, boostCharge: 0, boostTimer: 0,
+      offroad: false, scraping: false, finished: false, finishTime: 0,
+      bestLap: 0, lapStart: 0, lastLap: 0,
+    },
+    rivals,
+    fx: { smoke: [], sparks: [] },
+    rand,
+    message: '', messageTimer: 0,
+  };
 }
 
-export function computeStandings(race) {
-  const rows = race.racers.map((r) => ({
-    name: r.name, color: r.color, dist: totalDistance(race, r.lap, r.z),
-    finished: r.finished, finishTime: r.finishTime, isPlayer: false,
-  }));
-  rows.push({
-    name: 'You', color: race.car.color,
-    dist: totalDistance(race, race.player.lap, race.player.z),
-    finished: race.player.finished, finishTime: race.player.finishTime, isPlayer: true,
-  });
+function cornerSpeedFactor(curve) {
+  return 1 - Math.min(0.58, Math.abs(curve) * 0.097);
+}
+
+function stepPlayer(state, input, dt) {
+  const p = state.player;
+  const car = state.car;
+  if (p.finished) { p.speed = Math.max(0, p.speed - 6000 * dt); p.progress += p.speed * dt; return; }
+
+  const seg = state.track.segmentAt(p.progress);
+  const speedRatio = p.speed / car.topSpeed;
+  const boosting = p.boostTimer > 0;
+  const topSpeed = car.topSpeed * (boosting ? TUNING.boostTopRatio : 1);
+
+  // Throttle and brake.
+  if (input.up) p.speed += car.accel * dt * (1 - 0.55 * clamp(p.speed / topSpeed, 0, 1));
+  else p.speed -= 2600 * dt;
+  if (input.down) p.speed -= car.brake * dt;
+  if (boosting) { p.speed += TUNING.boostAccel * dt; p.boostTimer -= dt; }
+
+  // Drift: hold Shift while steering at speed. Steering sharpens, the car
+  // scrubs a little speed, and clean drift charges the nitro.
+  const steering = (input.left ? -1 : 0) + (input.right ? 1 : 0);
+  const wantDrift = input.drift && steering !== 0 && speedRatio > 0.38;
+  if (wantDrift) {
+    if (!p.drifting) p.driftDir = steering;
+    p.drifting = true;
+    p.speed -= 700 * dt;
+    p.boostCharge = clamp(p.boostCharge + TUNING.driftChargeRate * dt, 0, 1);
+    if (state.rand() < 0.75) {
+      state.fx.smoke.push({ x: p.x, z: p.progress, age: 0, life: 0.7 + state.rand() * 0.5, drift: 1 });
+    }
+  } else {
+    p.drifting = false;
+  }
+
+  // Nitro: Space spends the charge on a timed boost.
+  if (input.nitro && p.boostCharge >= 0.18 && p.boostTimer <= 0) {
+    p.boostTimer = 0.9 + p.boostCharge * 1.7;
+    p.boostCharge = 0;
+  }
+
+  // Steering: grip scales with speed; corners push the car outward, harder
+  // the faster you arrive — that is what makes braking early pay.
+  const grip = p.drifting ? car.driftGrip * 1.9 : car.grip;
+  const steerRate = 2.1 * grip * clamp(speedRatio * 1.6, 0, 1);
+  p.x += steering * steerRate * dt;
+  p.x -= seg.curve * speedRatio * speedRatio * TUNING.centrifugal * dt * (p.drifting ? 0.45 : 1);
+  p.x = clamp(p.x, -2.4, 2.4);
+
+  // Off the tarmac: heavy slowdown and scrape sparks.
+  p.offroad = Math.abs(p.x) > 1;
+  if (p.offroad) {
+    const cap = car.topSpeed * TUNING.offroadMaxRatio;
+    if (p.speed > cap) p.speed -= TUNING.offroadDecel * dt;
+    if (state.rand() < 0.5) state.fx.sparks.push({ x: p.x, z: p.progress, age: 0, life: 0.35 });
+  }
+
+  // Rival contact: a nudge, a scrape and lost speed, never a full stop.
+  // Slipstream: tucked in behind a rival, the tow adds free acceleration —
+  // the reward for staying close instead of lunging early.
+  p.scraping = false;
+  p.slipstream = false;
+  for (const r of state.rivals) {
+    const dz = r.progress - p.progress;
+    if (dz > SEG && dz < TUNING.slipstreamRange && Math.abs(r.x - p.x) < 0.4 && p.speed > 3000) {
+      p.slipstream = true;
+      p.speed += TUNING.slipstreamAccel * dt;
+    }
+    if (Math.abs(dz) < SEG * 0.9 && Math.abs(r.x - p.x) < 0.34 && p.speed > 800) {
+      p.scraping = true;
+      p.speed -= 2600 * dt;
+      p.x += (p.x < r.x ? -1 : 1) * 0.9 * dt;
+      if (state.rand() < 0.6) state.fx.sparks.push({ x: p.x, z: p.progress, age: 0, life: 0.3 });
+    }
+  }
+
+  p.speed = clamp(p.speed, 0, topSpeed);
+  p.progress += p.speed * dt;
+
+  // Laps and checkpoints.
+  const lapNow = Math.floor(p.progress / state.track.trackLength) + 1;
+  if (lapNow > p.lap && lapNow <= state.def.laps) {
+    p.lastLap = state.time - p.lapStart;
+    if (p.bestLap === 0 || p.lastLap < p.bestLap) p.bestLap = p.lastLap;
+    p.lapStart = state.time;
+    state.message = lapNow === state.def.laps ? 'FINAL LAP' : `LAP ${lapNow}`;
+    state.messageTimer = 2.2;
+  }
+  p.lap = clamp(lapNow, 1, state.def.laps);
+  p.checkpoint = Math.floor(((p.progress % state.track.trackLength) + state.track.trackLength) % state.track.trackLength / (state.track.trackLength / 4)) + 1;
+
+  if (p.progress >= state.totalDistance) {
+    p.finished = true;
+    p.finishTime = state.time;
+    state.phase = 'finished';
+  }
+}
+
+function stepRival(state, r, dt) {
+  if (r.finished) { r.speed = Math.max(0, r.speed - 5000 * dt); r.progress += r.speed * dt; return; }
+  const baseTop = 12000; // fixed: rivals do not speed up just because you picked a faster car
+  const curveNow = state.track.curveAhead(r.progress, 6);
+  const curveSoon = state.track.curveAhead(r.progress, 14);
+  let target = baseTop * r.skill * cornerSpeedFactor(Math.max(Math.abs(curveNow), Math.abs(curveSoon) * 0.85));
+
+  // Rubber-banding keeps the field honest and close: leaders ease off a
+  // touch, stragglers find a little extra. Capped so skill still decides.
+  const gap = r.progress - state.player.progress;
+  if (gap > 7000) target *= 0.93;
+  else if (gap < -7000) target *= 1.07;
+  else if (gap > 3000) target *= 0.965;
+  else if (gap < -3000) target *= 1.035;
+
+  const accel = r.speed < target ? 3800 : 7000;
+  r.speed += clamp(target - r.speed, -accel * dt, accel * dt);
+  r.progress += r.speed * dt;
+
+  // Racing line: lean into the bend, with a personal wobble so the field
+  // does not move as one.
+  const line = clamp(-curveSoon * 0.11, -0.72, 0.72) * (0.6 + r.aggression * 0.4);
+  const targetX = clamp(line + r.laneBias + Math.sin(state.time * 0.7 + r.wobble) * 0.12, -0.85, 0.85);
+  r.x += clamp(targetX - r.x, -1.4 * dt, 1.4 * dt);
+  r.lap = clamp(Math.floor(r.progress / state.track.trackLength) + 1, 1, state.def.laps);
+  if (r.progress >= state.totalDistance) { r.finished = true; r.finishTime = state.time; }
+}
+
+export function stepRace(state, input, dt) {
+  dt = Math.min(dt, 1 / 20);
+  if (state.messageTimer > 0) state.messageTimer -= dt;
+
+  // Particles age out in the simulation so screenshots can stage them.
+  for (const list of [state.fx.smoke, state.fx.sparks]) {
+    for (let i = list.length - 1; i >= 0; i--) { list[i].age += dt; if (list[i].age > list[i].life) list.splice(i, 1); }
+  }
+
+  if (state.phase === 'countdown') {
+    state.countdown -= dt;
+    if (state.countdown <= 0) { state.phase = 'race'; state.message = 'GO!'; state.messageTimer = 1.2; state.player.lapStart = 0; }
+    return state;
+  }
+
+  state.time += dt;
+  stepPlayer(state, input, dt);
+  for (const r of state.rivals) stepRival(state, r, dt);
+  return state;
+}
+
+// Standings: finished cars by finish time, then the rest by distance.
+// Unfinished rivals get a projected finish time for the results screen.
+export function standings(state) {
+  const rows = [
+    { name: state.player.name, isPlayer: true, progress: state.player.progress, finished: state.player.finished, finishTime: state.player.finishTime, color: state.car.color },
+    ...state.rivals.map((r) => ({ name: r.name, isPlayer: false, progress: r.progress, finished: r.finished, finishTime: r.finishTime, color: r.color, speed: r.speed })),
+  ];
   rows.sort((a, b) => {
     if (a.finished && b.finished) return a.finishTime - b.finishTime;
     if (a.finished) return -1;
     if (b.finished) return 1;
-    return b.dist - a.dist;
+    return b.progress - a.progress;
   });
-  rows.forEach((r, i) => { r.place = i + 1; });
+  rows.forEach((row, i) => {
+    row.position = i + 1;
+    if (!row.finished && state.phase === 'finished') {
+      const remaining = Math.max(0, state.totalDistance - row.progress);
+      row.projected = state.time + remaining / Math.max(2500, row.speed || 6000);
+    }
+  });
   return rows;
 }
 
-function updatePlayer(race, dt, keys) {
-  const p = race.player;
-  const seg = findSegment(race.built.segments, p.z + PLAYER_Z);
-  const speedPct = p.speed / MAX_SPEED;
-  const grip = race.track.grip * race.car.grip;
-  const maxSpeed = MAX_SPEED * race.car.top * (p.boosting > 0 ? TUNING.nitroBoost : 1);
-
-  // Steering: faster car, wider moves; drift widens the arc.
-  const steer = TUNING.steerRate * dt * (0.35 + speedPct * 0.85) * (p.drifting ? TUNING.driftSteerBonus : 1);
-  if (keys.left) p.x -= steer;
-  if (keys.right) p.x += steer;
-  // Centrifugal push throws the car wide on corners; braking early keeps it tidy.
-  p.x -= CENTRIFUGAL * seg.curve * speedPct * dt * 2.2;
-
-  // Corner scrub: entering a corner above its grip limit bleeds speed and smokes.
-  const limit = cornerLimit(seg.curve, grip);
-  p.scrubbing = speedPct > limit + 0.04 && Math.abs(seg.curve) > 0.6 && p.speed > 0;
-  p.drifting = keys.drift && p.speed > MAX_SPEED * 0.3 && (keys.left || keys.right);
-  if (p.drifting) {
-    p.driftCharge = clamp(p.driftCharge + TUNING.driftChargeRate * dt, 0, 1);
-    p.speed -= MAX_SPEED * 0.05 * dt;
-    spawnSmoke(race, 3);
-  } else if (p.driftCharge > 0.25) {
-    p.boosting = Math.max(p.boosting, p.driftCharge * 1.6);
-    p.nitro = clamp(p.nitro + p.driftCharge * 0.4, 0, 1);
-    p.driftCharge = 0;
-    race.message = 'DRIFT BOOST!';
-    race.messageTime = 1.1;
-  } else {
-    p.driftCharge = Math.max(0, p.driftCharge - dt * 0.8);
-  }
-  if (p.scrubbing && !p.drifting) {
-    p.speed -= MAX_SPEED * TUNING.scrubRate * dt;
-    spawnSmoke(race, 1);
-  }
-
-  // Throttle, brake, nitro.
-  if (keys.up) p.speed += TUNING.accelRate * race.car.accel * dt * (1 - speedPct * 0.55);
-  else p.speed -= TUNING.decelRate * dt;
-  if (keys.down) p.speed -= TUNING.brakeRate * dt;
-  if (keys.nitro && p.nitro > 0 && p.speed > 0) {
-    p.boosting = Math.max(p.boosting, 0.25);
-    p.nitro = Math.max(0, p.nitro - TUNING.nitroDrain * dt);
-  }
-  p.boosting = Math.max(0, p.boosting - dt);
-  if (p.boosting > 0) p.speed += TUNING.accelRate * 0.9 * dt;
-
-  // Off-track: rumble slowdown, dust and scrape sparks.
-  p.offroad = Math.abs(p.x) > 1.02;
-  if (p.offroad && p.speed > MAX_SPEED * TUNING.offroadLimit) {
-    p.speed -= TUNING.offroadDecel * dt;
-    p.scrape = 0.25;
-    spawnDust(race, 2);
-  }
-  p.scrape = Math.max(0, p.scrape - dt);
-  p.bump = Math.max(0, p.bump - dt);
-
-  p.speed = clamp(p.speed, 0, maxSpeed);
-  p.x = clamp(p.x, -2.6, 2.6);
-
-  const oldZ = p.z;
-  p.z += p.speed * dt;
-  handleLapAndCheckpoints(race, oldZ);
-  collideWithRacers(race, seg);
+export function playerPosition(state) {
+  return standings(state).find((r) => r.isPlayer).position;
 }
 
-function handleLapAndCheckpoints(race, oldZ) {
-  const p = race.player;
-  const len = race.built.length;
-  const per = len / CHECKPOINTS_PER_LAP;
-  const nextCp = (p.checkpoint + 1) * per;
-  if (oldZ < nextCp && p.z >= nextCp && p.checkpoint < CHECKPOINTS_PER_LAP - 1) {
-    p.checkpoint++;
-    race.message = `CHECKPOINT ${p.checkpoint}/${CHECKPOINTS_PER_LAP - 1}`;
-    race.messageTime = 1.2;
-    p.nitro = clamp(p.nitro + 0.08, 0, 1);
+// A competent auto-driver used by the balance tests: brakes for corners,
+// drifts the sharp ones to charge nitro, spends it on the straights.
+export function autoDriveInput(state) {
+  const p = state.player;
+  const input = { up: true, down: false, left: false, right: false, drift: false, nitro: false };
+  const corner = state.track.upcomingCorner(p.progress);
+  const curveNow = state.track.segmentAt(p.progress).curve;
+  const targetX = clamp(-curveNow * 0.1, -0.6, 0.6);
+  if (p.x < targetX - 0.08) input.right = true;
+  else if (p.x > targetX + 0.08) input.left = true;
+  // Recover to the tarmac first; a drift that ends in the wall is no drift.
+  if (Math.abs(p.x) > 0.85) {
+    input.drift = false;
+    if (p.x > 0) { input.left = true; input.right = false; } else { input.right = true; input.left = false; }
   }
-  if (p.z >= len) {
-    p.z -= len;
-    p.checkpoint = 0;
-    p.lastLap = race.time - p.lapStart;
-    p.lapStart = race.time;
-    if (p.bestLap === 0 || p.lastLap < p.bestLap) p.bestLap = p.lastLap;
-    p.lap++;
-    if (p.lap > race.track.laps) {
-      p.finished = true;
-      p.finishTime = race.time;
-      race.phase = 'finished';
-      race.message = 'FINISH!';
-      race.messageTime = 3;
-    } else if (p.lap === race.track.laps) {
-      race.message = 'FINAL LAP!';
-      race.messageTime = 2;
-    } else {
-      race.message = `LAP ${p.lap}`;
-      race.messageTime = 1.6;
-    }
+  if (corner && corner.distance < 5200) {
+    const safe = state.car.topSpeed * cornerSpeedFactor(corner.severity * 1.9);
+    if (p.speed > safe * 1.06) { input.down = true; input.up = false; }
   }
-}
-
-function collideWithRacers(race, seg) {
-  const p = race.player;
-  for (const r of race.racers) {
-    const rSeg = findSegment(race.built.segments, r.z);
-    if (rSeg.index === seg.index && Math.abs(r.offset - p.x) < 0.42 && p.speed > r.speed) {
-      p.speed = r.speed * TUNING.collisionSlow + p.speed * 0.2;
-      p.bump = 0.3;
-      p.x += (p.x < r.offset ? -0.18 : 0.18);
-      spawnSparks(race, 4);
-      race.message = 'CONTACT! EASE OFF';
-      race.messageTime = 0.8;
-    }
+  // Inside a bend, steer with the curve under the car and drift the strong
+  // ones; the upcoming-corner scan is only for braking.
+  if (Math.abs(curveNow) >= 1.6 && Math.abs(p.x) <= 0.9) {
+    if (curveNow > 0) { input.right = true; input.left = false; } else { input.left = true; input.right = false; }
+    if (Math.abs(curveNow) >= 2.8 && p.speed > state.car.topSpeed * 0.42) input.drift = true;
   }
-}
-
-function updateRacers(race, dt) {
-  const p = race.player;
-  const playerDist = totalDistance(race, p.lap, p.z);
-  for (const r of race.racers) {
-    if (r.finished) { r.speed = Math.max(0, r.speed - 2000 * dt); r.z += r.speed * dt; continue; }
-    const seg = findSegment(race.built.segments, r.z + SEGMENT_LENGTH * 6);
-    const grip = race.track.grip;
-    let target = MAX_SPEED * r.skill * 0.97 * Math.min(1, cornerLimit(seg.curve, grip) + 0.06);
-    // Rubber-banding: the field stays close, but a clean player still escapes.
-    const gap = totalDistance(race, r.lap, r.z) - playerDist;
-    target *= clamp(1 - gap / race.built.length * TUNING.rubberBand * 22, 0.9, 1.06);
-    const accel = r.speed < target ? 2200 : 4600;
-    r.speed += clamp(target - r.speed, -accel * dt, accel * dt);
-    r.wobble += dt;
-    const laneTarget = Math.sin(r.wobble * 0.35) * 0.55 + clamp(-seg.curve * 0.12, -0.5, 0.5);
-    r.offset += clamp(laneTarget - r.offset, -dt * 0.8, dt * 0.8);
-    r.z += r.speed * dt;
-    if (r.z >= race.built.length) {
-      r.z -= race.built.length;
-      r.lap++;
-      if (r.lap > race.track.laps) {
-        r.finished = true;
-        r.finishTime = race.time;
-      }
-    }
-  }
-}
-
-function spawnSmoke(race, n) {
-  for (let i = 0; i < n; i++) {
-    race.particles.push({ kind: 'smoke', x: race.player.x, life: 0.55 + Math.random() * 0.35, size: 20 + Math.random() * 18, drift: (Math.random() - 0.5) * 160 });
-  }
-}
-function spawnDust(race, n) {
-  for (let i = 0; i < n; i++) {
-    race.particles.push({ kind: 'dust', x: race.player.x, life: 0.4 + Math.random() * 0.3, size: 10 + Math.random() * 12, drift: (Math.random() - 0.5) * 90 });
-  }
-}
-function spawnSparks(race, n) {
-  for (let i = 0; i < n; i++) {
-    race.particles.push({ kind: 'spark', x: race.player.x, life: 0.25 + Math.random() * 0.2, size: 3 + Math.random() * 3, drift: (Math.random() - 0.5) * 240 });
-  }
-}
-
-function updateParticles(race, dt) {
-  for (const pt of race.particles) pt.life -= dt;
-  race.particles = race.particles.filter((pt) => pt.life > 0).slice(-90);
-}
-
-export function stepRace(race, dt, keys) {
-  dt = Math.min(dt, 0.05);
-  race.messageTime = Math.max(0, race.messageTime - dt);
-  if (race.phase === 'countdown') {
-    race.countdown -= dt;
-    if (race.countdown <= 0) {
-      race.phase = 'racing';
-      race.message = 'GO!';
-      race.messageTime = 1.2;
-      race.player.lapStart = 0;
-    }
-    updateParticles(race, dt);
-    return;
-  }
-  if (race.phase === 'racing') {
-    race.time += dt;
-    updatePlayer(race, dt, keys);
-    updateRacers(race, dt);
-  } else if (race.phase === 'finished') {
-    race.time += dt;
-    updateRacers(race, dt);
-    race.player.speed = Math.max(0, race.player.speed - 2600 * dt);
-    race.player.z += race.player.speed * dt;
-  }
-  const standings = computeStandings(race);
-  race.position = standings.find((r) => r.isPlayer).place;
-  updateParticles(race, dt);
-}
-
-export function formatTime(t) {
-  if (!t && t !== 0) return '--:--.-';
-  const m = Math.floor(t / 60);
-  const s = t - m * 60;
-  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+  if (!corner && p.boostCharge >= 0.85) input.nitro = true;
+  return input;
 }

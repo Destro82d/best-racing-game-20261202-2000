@@ -1,40 +1,63 @@
-# Apex Coast GP
+# Sunspire Circuit GP
 
 [![make.fun competition](https://make.fun/badge/best-racing-game-20261202-2000.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
 [![rank](https://make.fun/badge/best-racing-game-20261202-2000/Destro82d/best-racing-game-20261202-2000/rank.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
 [![reward](https://make.fun/badge/best-racing-game-20261202-2000/Destro82d/best-racing-game-20261202-2000/reward.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
 
-A pseudo-3D browser racing game built for the make.fun bounty
-[Make the best racing game](https://make.fun/bounty/best-racing-game-20261202-2000).
-Six numbered tracks, three cars with distinct handling, seven AI rivals with
-rubber-banding, drift-boost, nitro, checkpoints, a live minimap and a full
-results screen — all static files, no network, plays offline.
+An original pseudo-3D grand-tour racer in plain canvas: six numbered
+tracks from meadow sweepers to a neon night finale, three cars with real
+trade-offs, and seven named rivals who rubber-band just enough to keep
+every race honest. Brake early for the hairpins, drift them to charge
+nitro, and spend it on the straights. Podium finishes unlock the next
+track; a win unlocks the featherweight Wisp R.
+
+## The tour
+
+1. **Verdant Vale Loop** — meadow sweepers, one honest hairpin (3 laps)
+2. **Cinder Dunes Sweep** — long fast arcs over rolling dunes (3 laps)
+3. **Harbor Lights Circuit** — tight dockside turns at dusk (4 laps)
+4. **Frostpine Ridge** — cresting climbs and blind downhill bends (3 laps)
+5. **Ember Canyon Run** — hairpins between canyon walls (4 laps)
+6. **Neon Bay Finale** — the championship night race (5 laps)
+
+Cars: the balanced **Kestrel GT**, the top-speed **Bison V8**, and the
+grip-obsessed **Wisp R** (unlocked by winning a race).
 
 ## Play
 
-Serve the `game/` folder with any static server, or run:
+Open `game/index.html` in a desktop browser (works offline, no build
+step), or serve it locally:
 
-```sh
-node serve.ts
+```
+node serve.ts        # then open http://localhost:8080
 ```
 
-then open http://localhost:8080. Controls: arrow keys or WASD to drive,
-brake early for corners (chevron signs warn you), Shift to drift and charge a
-boost, Space for nitro, P to pause, R to restart. Touch buttons appear on
-touch devices. Finish on the podium to unlock the next track and car.
+Controls:
+
+- **Arrows / WASD** — steer, accelerate, brake
+- **Shift** — drift (charges nitro, throws smoke)
+- **Space** — nitro boost
+- **P** — pause · **R** — restart · **Esc** — track select
+- Menu: **↑↓** track, **←→** car, **Enter** race
+- Touch devices get on-screen buttons.
 
 ## Layout
 
-- `game/index.html` — the page; loads `game/src/main.js`
-- `game/src/config.js` — tracks, cars, opponents, tuning
-- `game/src/track.js` — segment building, scenery, checkpoints, minimap outline
-- `game/src/race.js` — player physics, AI, laps, standings
-- `game/src/render.js` — pseudo-3D road, sprites, HUD, menus, results
-- `game/src/input.js` — keyboard and touch buttons
-- `game/src/shots.js` — deterministic screenshot staging hooks
-- `main.ts` — hands `game/` and `screenshots/` in and writes `dossier.json`
-- `vendor/makefun-game.ts` — the kit's dossier library, unchanged
+- `game/index.html` — page shell: canvas, touch buttons, module script
+- `game/src/config.js` — tracks, cars, rivals and tuning data
+- `game/src/track.js` — segment building, scenery, checkpoints, minimaps
+- `game/src/race.js` — pure race logic: physics, AI, laps, standings
+- `game/src/render.js` — pseudo-3D road, cars, HUD, menus, results
+- `game/src/input.js` — keyboard and touch controls
+- `game/src/main.js` — boot, game loop, menus, unlock progression
+- `game/src/shots.js` — deterministic screenshot staging (`?shot=cover|start|drift|finish&seed=N`)
+- `main.ts` — hand-in: copies `game/` + `screenshots/` out and writes `dossier.json`
+- `serve.ts` — tiny static server for local play
+- `shots.json` — the four hand-in screenshot queries
+- `vendor/makefun-game.ts` — make.fun's dossier library (vendored, unmodified)
 
-Hand in locally with `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`.
-Screenshots in `screenshots/` are real renders staged by `game/src/shots.js`
-(`?shot=cover|start|drift|finish&seed=1`, listed in `shots.json`).
+## Hand in
+
+```
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+```
