@@ -22,12 +22,12 @@ function mulberry32(seed) {
 }
 
 const SCENERY_KINDS = {
-  meadow: ['tree', 'tree', 'bush', 'house', 'signpost'],
-  desert: ['cactus', 'rock', 'cactus', 'dune', 'signpost'],
-  harbor: ['lamp', 'crate', 'lamp', 'warehouse', 'buoy'],
-  snow: ['pine', 'pine', 'rock', 'cabin', 'signpost'],
-  canyon: ['rock', 'mesa', 'rock', 'cactus', 'signpost'],
-  neon: ['lamp', 'tower', 'lamp', 'sign-neon', 'tower'],
+  meadow: ['tree', 'tree', 'tree', 'bush', 'house', 'signpost', 'banner'],
+  desert: ['cactus', 'rock', 'cactus', 'dune', 'signpost', 'banner'],
+  harbor: ['lamp', 'crate', 'lamp', 'warehouse', 'buoy', 'banner'],
+  snow: ['pine', 'pine', 'pine', 'rock', 'cabin', 'signpost'],
+  canyon: ['rock', 'mesa', 'rock', 'cactus', 'signpost', 'banner'],
+  neon: ['lamp', 'tower', 'lamp', 'sign-neon', 'tower', 'banner'],
 };
 
 export function buildTrack(def, trackIndex) {
@@ -81,14 +81,33 @@ export function buildTrack(def, trackIndex) {
   for (let i = 8; i < segments.length; i++) {
     const seg = segments[i];
     const r = rand();
-    if (r < 0.42) {
+    if (r < 0.58) {
       const side = rand() < 0.5 ? -1 : 1;
       seg.sprites.push({ type: kinds[Math.floor(rand() * kinds.length)], offset: side * (1.6 + rand() * 2.6), scale: 0.8 + rand() * 0.7 });
     }
-    if (rand() < 0.16) {
+    if (rand() < 0.26) {
       const side = rand() < 0.5 ? -1 : 1;
       seg.sprites.push({ type: kinds[Math.floor(rand() * kinds.length)], offset: side * (2.4 + rand() * 3.4), scale: 0.9 + rand() * 0.9 });
     }
+    // Near verge markers keep the road edge busy at speed: small posts
+    // close to the rumble strip on both sides, never on the tarmac.
+    if (i % 9 === 0) {
+      seg.sprites.push({ type: 'vergepost', offset: -1.32, scale: 0.55 });
+      seg.sprites.push({ type: 'vergepost', offset: 1.32, scale: 0.55 });
+    }
+  }
+
+  // Grandstands and sponsor banners at fixed lap fractions, so every
+  // track has crowd places the screenshots can find. Sides alternate.
+  const standFractions = [0.08, 0.38, 0.66];
+  standFractions.forEach((f, k) => {
+    const idx = Math.floor(segments.length * f);
+    if (idx > 10 && idx < segments.length - 4) {
+      segments[idx].sprites.push({ type: 'grandstand', offset: (k % 2 === 0 ? -1 : 1) * 3.1, scale: 1.7 });
+    }
+  });
+  for (let i = 30; i < segments.length; i += 34) {
+    segments[i].sprites.push({ type: 'banner', offset: (Math.floor(i / 34) % 2 === 0 ? 1 : -1) * 1.85, scale: 1.05 });
   }
 
   // Corner warning signs: a chevron board a few segments before every
@@ -100,12 +119,31 @@ export function buildTrack(def, trackIndex) {
       segments[i].sprites.push({ type: kinds[Math.floor(rand() * kinds.length)], offset: (c > 0 ? -1 : 1) * (2.2 + rand() * 1.6), scale: 1 + rand() * 0.5 });
     }
   }
-  for (let i = 6; i < segments.length; i++) {
+  let lastBoardOnset = -99;
+  for (let i = 14; i < segments.length; i++) {
     const c = segments[i].curve;
-    const prev = segments[i - 5].curve;
-    if (Math.abs(c) >= 3.2 && Math.abs(prev) < 1.5) {
-      const signSeg = segments[i - 4];
-      signSeg.sprites.push({ type: c > 0 ? 'warn-right' : 'warn-left', offset: (c > 0 ? -1 : 1) * 1.35, scale: 1 });
+    // Approach twelve segments back still near-straight: long eased
+    // entries (Cinder Dunes) satisfy this where a five-back test
+    // never fires, and the onset gap keeps one board set per corner.
+    const prev = segments[i - 12].curve;
+    if (Math.abs(c) >= 3.2 && Math.abs(prev) < 1.5 && i - lastBoardOnset >= 14) {
+      lastBoardOnset = i;
+      // Outside of the bend: curve > 0 bends right, so boards sit left.
+      const outside = c > 0 ? -1 : 1;
+      // Earliest warning: BRAKE EARLY on the sharpest approaches, a
+      // chevron board on the merely strong ones. Sharpness is the
+      // corner's peak curve ahead, not the eased onset value.
+      let peak = 0;
+      for (let k = i; k < Math.min(segments.length, i + 18); k++) peak = Math.max(peak, Math.abs(segments[k].curve));
+      if (peak >= 4.8) {
+        segments[i - 11].sprites.push({ type: 'brake-early', offset: outside * 1.42, scale: 1.2 });
+      } else {
+        segments[i - 11].sprites.push({ type: c > 0 ? 'warn-right' : 'warn-left', offset: outside * 1.32, scale: 1.05 });
+      }
+      // 3-2-1 countdown boards count the braking zone down to the apex.
+      segments[i - 8].sprites.push({ type: 'brake3', offset: outside * 1.35, scale: 1 });
+      segments[i - 5].sprites.push({ type: 'brake2', offset: outside * 1.35, scale: 1 });
+      segments[i - 2].sprites.push({ type: 'brake1', offset: outside * 1.35, scale: 1 });
     }
   }
 
@@ -123,11 +161,15 @@ export function buildTrack(def, trackIndex) {
       return this.segmentAt(z + segmentsAhead * SEG).curve;
     },
     // The next strong corner ahead of z: direction, severity 1-3, distance.
+    // Severity reads the corner's peak curve, so a hairpin warns as a
+    // hairpin while the road is still easing into it.
     upcomingCorner(z) {
       for (let ahead = 4; ahead < 70; ahead++) {
         const c = this.segmentAt(z + ahead * SEG).curve;
         if (Math.abs(c) >= 2.4) {
-          return { direction: c > 0 ? 1 : -1, severity: Math.abs(c) >= 4.5 ? 3 : Math.abs(c) >= 3.2 ? 2 : 1, distance: ahead * SEG };
+          let peak = Math.abs(c);
+          for (let k = 1; k <= 26; k++) peak = Math.max(peak, Math.abs(this.segmentAt(z + (ahead + k) * SEG).curve));
+          return { direction: c > 0 ? 1 : -1, severity: peak >= 4.5 ? 3 : peak >= 3.2 ? 2 : 1, peak, distance: ahead * SEG };
         }
       }
       return null;

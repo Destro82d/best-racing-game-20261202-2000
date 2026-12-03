@@ -29,7 +29,7 @@ export function createRace(trackIndex, carIndex, seed = 1) {
   // Grid: player starts 5th, rivals staggered ahead and behind.
   const gridSlots = [-2600, -1900, -1200, -600, 0, 700, 1400, 2100];
   const rivals = RIVALS.map((r, i) => ({
-    name: r.name, skill: r.skill, aggression: r.aggression, color: r.color, shape: r.shape,
+    name: r.name, skill: r.skill, aggression: r.aggression, color: r.color, shape: r.shape, number: r.number,
     progress: gridSlots[i < 4 ? i : i + 1], x: (i % 2 === 0 ? -0.45 : 0.45),
     speed: 0, lap: 1, finished: false, finishTime: 0,
     wobble: rand() * Math.PI * 2, laneBias: (rand() - 0.5) * 0.5,
@@ -40,7 +40,7 @@ export function createRace(trackIndex, carIndex, seed = 1) {
     phase: 'countdown', // countdown -> race -> finished
     time: 0, countdown: TUNING.countdownSeconds,
     player: {
-      name: 'You', progress: gridSlots[4], x: 0, speed: 0, lap: 1, checkpoint: 1,
+      name: 'You', number: car.number, progress: gridSlots[4], x: 0, speed: 0, lap: 1, checkpoint: 1,
       drifting: false, driftDir: 0, boostCharge: 0, boostTimer: 0,
       offroad: false, scraping: false, finished: false, finishTime: 0,
       bestLap: 0, lapStart: 0, lastLap: 0,
@@ -204,8 +204,8 @@ export function stepRace(state, input, dt) {
 // Unfinished rivals get a projected finish time for the results screen.
 export function standings(state) {
   const rows = [
-    { name: state.player.name, isPlayer: true, progress: state.player.progress, finished: state.player.finished, finishTime: state.player.finishTime, color: state.car.color },
-    ...state.rivals.map((r) => ({ name: r.name, isPlayer: false, progress: r.progress, finished: r.finished, finishTime: r.finishTime, color: r.color, speed: r.speed })),
+    { name: state.player.name, isPlayer: true, progress: state.player.progress, finished: state.player.finished, finishTime: state.player.finishTime, color: state.car.color, speed: state.player.speed, number: state.player.number, shape: state.car.shape },
+    ...state.rivals.map((r) => ({ name: r.name, isPlayer: false, progress: r.progress, finished: r.finished, finishTime: r.finishTime, color: r.color, speed: r.speed, number: r.number, shape: r.shape })),
   ];
   rows.sort((a, b) => {
     if (a.finished && b.finished) return a.finishTime - b.finishTime;
@@ -220,6 +220,15 @@ export function standings(state) {
       row.projected = state.time + remaining / Math.max(2500, row.speed || 6000);
     }
   });
+  // Projected finish times respect the running order: a car behind
+  // cannot project to finish ahead of the car in front of it.
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].projected !== undefined && rows[i - 1].projected !== undefined) {
+      rows[i].projected = Math.max(rows[i].projected, rows[i - 1].projected + 0.1);
+    } else if (rows[i].projected !== undefined && rows[i - 1].finished) {
+      rows[i].projected = Math.max(rows[i].projected, rows[i - 1].finishTime + 0.1);
+    }
+  }
   return rows;
 }
 
@@ -243,8 +252,11 @@ export function autoDriveInput(state) {
     if (p.x > 0) { input.left = true; input.right = false; } else { input.right = true; input.left = false; }
   }
   if (corner && corner.distance < 5200) {
-    const safe = state.car.topSpeed * cornerSpeedFactor(corner.severity * 1.9);
-    if (p.speed > safe * 1.06) { input.down = true; input.up = false; }
+    // Brake late, lift early: the safe speed comes from the corner's
+    // peak curve, but full braking waits until the boards are close.
+    const safe = state.car.topSpeed * cornerSpeedFactor(corner.peak * 0.85);
+    if (corner.distance < 3000 && p.speed > safe * 1.05) { input.down = true; input.up = false; }
+    else if (p.speed > safe * 1.4) { input.up = false; }
   }
   // Inside a bend, steer with the curve under the car and drift the strong
   // ones; the upcoming-corner scan is only for braking.

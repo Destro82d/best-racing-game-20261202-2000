@@ -31,8 +31,8 @@ export const TRACKS = [
     cornerProfile: 'Wide sweepers, one honest hairpin',
     blurb: 'Meadow straights and forgiving bends. Learn the drift here.',
     scenery: 'meadow',
-    palette: { skyTop: '#3d7ac8', skyBot: '#bfe3f2', sun: '#fff3b0', far: '#6fae7d', near: '#4d8a5f',
-      groundA: '#69b455', groundB: '#5da74a', road: '#5b5f66', roadAlt: '#565a61', rumbleA: '#e8e8e8', rumbleB: '#c93b3b', lane: '#f5f5f5', fog: '#bfe3f2' },
+    palette: { skyTop: '#2f62a8', skyBot: '#ffd9a3', sun: '#ffe08a', far: '#6f9e6a', near: '#4d7f52',
+      groundA: '#63ad4c', groundB: '#4f9640', road: '#55585f', roadAlt: '#4a4d54', rumbleA: '#f5f5f5', rumbleB: '#d13b3b', lane: '#ffffff', fog: '#f2d9ae' },
     minimap: [[0.2,0.75],[0.12,0.45],[0.3,0.2],[0.55,0.12],[0.8,0.25],[0.88,0.5],[0.72,0.72],[0.45,0.85]],
     pieces: [[25,25,25,0,0],[20,30,20,2,8],[25,25,25,0,-4],[15,20,15,-3,6],[30,30,30,1,0],[12,14,12,5,10],[25,25,25,0,-8],[18,24,18,-2,4],[20,20,20,0,0]],
   },
@@ -82,7 +82,7 @@ export const TRACKS = [
     blurb: 'Night race under the bay lights. The full tour in one lap.',
     scenery: 'neon',
     palette: { skyTop: '#10142e', skyBot: '#3a2a5e', sun: '#e8f2ff', far: '#1d2347', near: '#141a38',
-      groundA: '#232a4a', groundB: '#1f2542', road: '#3a3f5c', roadAlt: '#363b55', rumbleA: '#e8f2ff', rumbleB: '#e84a8a', lane: '#7ae8ff', fog: '#2a2a52' },
+      groundA: '#232a4a', groundB: '#1c2138', road: '#424765', roadAlt: '#383d59', rumbleA: '#e8f2ff', rumbleB: '#e84a8a', lane: '#7ae8ff', fog: '#2a2a52' },
     minimap: [[0.15,0.7],[0.25,0.3],[0.5,0.15],[0.7,0.35],[0.88,0.25],[0.85,0.65],[0.6,0.85],[0.35,0.7],[0.2,0.85]],
     pieces: [[25,25,25,0,0],[20,30,20,3,6],[14,14,14,-4,-4],[25,35,25,1,0],[8,12,8,6,8],[20,20,20,-2,-8],[16,22,16,-5,4],[22,22,22,0,0],[12,16,12,4,-4],[18,18,18,0,2]],
   },
@@ -91,15 +91,15 @@ export const TRACKS = [
 // Three cars with genuinely different trade-offs. Physics numbers are in
 // world units per second; the 0-10 stats are what the menu shows.
 export const CARS = [
-  { id: 0, name: 'Kestrel GT', shape: 'coupe', color: '#e84a3a', accent: '#ffd9a0',
+  { id: 0, name: 'Kestrel GT', shape: 'coupe', color: '#e84a3a', accent: '#ffd9a0', number: 7,
     blurb: 'Balanced all-rounder. Forgives mistakes.',
     topSpeed: 11800, accel: 4300, brake: 9500, grip: 1.0, driftGrip: 0.62, topKmh: 238,
     stats: { speed: 7, accel: 7, grip: 8 } },
-  { id: 1, name: 'Bison V8', shape: 'muscle', color: '#3a6ea5', accent: '#e8e8e8',
+  { id: 1, name: 'Bison V8', shape: 'muscle', color: '#3a6ea5', accent: '#e8e8e8', number: 23,
     blurb: 'Huge top speed, lazy steering. Brake early or visit the scenery.',
     topSpeed: 13100, accel: 5100, brake: 8600, grip: 0.78, driftGrip: 0.5, topKmh: 264,
     stats: { speed: 10, accel: 9, grip: 5 } },
-  { id: 2, name: 'Wisp R', shape: 'wedge', color: '#f2b83a', accent: '#2b2b3a',
+  { id: 2, name: 'Wisp R', shape: 'wedge', color: '#f2b83a', accent: '#2b2b3a', number: 11,
     blurb: 'Featherweight grip monster. Drifts like it was born sideways.',
     topSpeed: 11100, accel: 4700, brake: 10200, grip: 1.22, driftGrip: 0.78, topKmh: 224,
     stats: { speed: 6, accel: 8, grip: 10 } },
@@ -108,13 +108,13 @@ export const CARS = [
 // Seven named rivals. skill scales their corner speed; aggression makes
 // them hold the racing line harder. Colours and shapes keep them readable.
 export const RIVALS = [
-  { name: 'Mara Voss',   skill: 0.985, aggression: 0.8, color: '#8a4ae8', shape: 'wedge' },
-  { name: 'Theo Lind',   skill: 0.955, aggression: 0.6, color: '#3ac98a', shape: 'coupe' },
-  { name: 'Jun Park',    skill: 0.97,  aggression: 0.9, color: '#e8e8e8', shape: 'wedge' },
-  { name: 'Sofia Reyes', skill: 0.94,  aggression: 0.7, color: '#e84a8a', shape: 'coupe' },
-  { name: 'Eli Novak',   skill: 0.925, aggression: 0.5, color: '#4ab8e8', shape: 'muscle' },
-  { name: 'Priya Nair',  skill: 0.95,  aggression: 0.65, color: '#f28a3a', shape: 'coupe' },
-  { name: 'Omar Haddad', skill: 0.91,  aggression: 0.55, color: '#5a6ee8', shape: 'muscle' },
+  { name: 'Mara Voss',   skill: 0.985, aggression: 0.8, color: '#8a4ae8', shape: 'wedge', number: 42 },
+  { name: 'Theo Lind',   skill: 0.955, aggression: 0.6, color: '#3ac98a', shape: 'coupe', number: 9 },
+  { name: 'Jun Park',    skill: 0.97,  aggression: 0.9, color: '#e8e8e8', shape: 'wedge', number: 18 },
+  { name: 'Sofia Reyes', skill: 0.94,  aggression: 0.7, color: '#e84a8a', shape: 'coupe', number: 5 },
+  { name: 'Eli Novak',   skill: 0.925, aggression: 0.5, color: '#4ab8e8', shape: 'muscle', number: 31 },
+  { name: 'Priya Nair',  skill: 0.95,  aggression: 0.65, color: '#f28a3a', shape: 'coupe', number: 14 },
+  { name: 'Omar Haddad', skill: 0.91,  aggression: 0.55, color: '#5a6ee8', shape: 'muscle', number: 27 },
 ];
 
 export const FIELD_SIZE = RIVALS.length + 1; // 8 cars on the grid
